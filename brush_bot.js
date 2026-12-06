@@ -43,6 +43,7 @@ const model = createModel({
   apiKey: CONFIG.apiKey,
   model: MODEL,
   think: process.env.QWEN_THINK === '1' || CONFIG.think === true,
+  answer: !(CONFIG.answer === false || process.env.ANSWER === '0' || process.argv.includes('--no-answer')),
 });
 
 function chooseAdapter(args, url) {

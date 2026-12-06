@@ -46,7 +46,7 @@ async function ask(cfg, system, user, timeout = 180000) {
 
 
 function createModel(cfg) {
-  const conf = Object.assign({ provider: 'ollama', model: 'qwen3.5:9b', think: false }, cfg || {});
+  const conf = Object.assign({ provider: 'ollama', model: 'qwen3.5:9b', think: false, answer: true }, cfg || {});
   return {
     conf,
     ask: (system, user, timeout) => ask(conf, system, user, timeout),

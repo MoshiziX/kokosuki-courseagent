@@ -6,5 +6,6 @@
   "model": "qwen3.5:9b",
   "think": false,
   "port": 9222,
-  "adapter": ""
+  "adapter": "",
+  "answer": true
 }

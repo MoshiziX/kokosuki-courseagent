@@ -30,6 +30,8 @@ class Bot {
     this.lastAdvanceTs = 0;
     this.lastQwenPopupTs = 0;
     this.hintedIdle = false;
+    this.answerEnabled = !(model && model.conf && model.conf.answer === false);
+    this.loggedSkipQuiz = false;
     this.stopped = false;
     this.startedAt = Date.now();
   }
@@ -110,6 +112,15 @@ class Bot {
       }
     }
     if (!pending.length) return false;
+
+    if (!this.answerEnabled) {
+      if (!this.loggedSkipQuiz) {
+        this.loggedSkipQuiz = true;
+        log('只刷课模式：跳过 ' + pending.length + ' 道题（未作答、未提交）');
+      }
+      for (const g of pending) this.doneQuestions.add(g._key);
+      return false;
+    }
 
     log(`检测到 ${pending.length} 道题，调用本地 qwen 作答……`);
 
@@ -540,34 +551,40 @@ class Bot {
             continue;
           }
           log('🎬 视频已播完，处理题目并翻页……');
-          // 视频下方可能挂着 work 测验模块：先等它加载出来并答题
-          let quizDone = false;
-          let pendingQuiz = false;
-          let hasWork = false;
-          let waited = 0;
-          while (waited < 25000) {
+          if (this.answerEnabled) {
+            // 视频下方可能挂着 work 测验模块：先等它加载出来并答题
+            let quizDone = false;
+            let pendingQuiz = false;
+            let hasWork = false;
+            let waited = 0;
+            while (waited < 25000) {
+              await sleep(1500);
+              waited += 1500;
+              const s2 = await this.scan();
+              if (s2.some((s) => (s.ex.workFrames || 0) > 0)) hasWork = true;
+              const hq2 = await this.handleQuiz(s2);
+              if (hq2 === true) { quizDone = true; break; }
+              if (hq2 === 'pending') { pendingQuiz = true; break; }
+              if (!hasWork && waited >= 4500) break; // 页面没有测验模块，不用一直等
+            }
+            if (pendingQuiz) {
+              // 有题但没填进去：不保存也不翻页，下一轮重试
+              await sleep(2000);
+              continue;
+            }
+            if (quizDone) {
+              log('题目已处理，继续下一节');
+              await sleep(1200);
+              await this.advance();
+              this.lastAdvanceKey = key;
+              this.lastAdvanceTs = Date.now();
+              await sleep(1500);
+              continue;
+            }
+          } else {
+            // 只刷课模式：不碰题目，直接翻页
+            log('只刷课模式：跳过题目，继续下一节');
             await sleep(1500);
-            waited += 1500;
-            const s2 = await this.scan();
-            if (s2.some((s) => (s.ex.workFrames || 0) > 0)) hasWork = true;
-            const hq2 = await this.handleQuiz(s2);
-            if (hq2 === true) { quizDone = true; break; }
-            if (hq2 === 'pending') { pendingQuiz = true; break; }
-            if (!hasWork && waited >= 4500) break; // 页面没有测验模块，不用一直等
-          }
-          if (pendingQuiz) {
-            // 有题但没填进去：不保存也不翻页，下一轮重试
-            await sleep(2000);
-            continue;
-          }
-          if (quizDone) {
-            log('题目已处理，继续下一节');
-            await sleep(1200);
-            await this.advance();
-            this.lastAdvanceKey = key;
-            this.lastAdvanceTs = Date.now();
-            await sleep(1500);
-            continue;
           }
           const ok = await this.advance();
           this.lastAdvanceKey = key;
@@ -608,7 +625,7 @@ class Bot {
         const groupsTotal = scans.reduce((n, s) => n + s.ex.groups.length, 0);
         const formCount = scans.reduce((n, s) => n + (s.ex.formCount || 0), 0);
         if (!hasVideo) {
-          if (formCount > 0 && groupsTotal === 0) {
+          if (this.answerEnabled && formCount > 0 && groupsTotal === 0) {
             if (Date.now() - lastIdleLog > 30000) {
               lastIdleLog = Date.now();
               const url = scans.length ? scans[0].ex.url : '';
