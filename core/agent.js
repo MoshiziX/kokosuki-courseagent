@@ -127,8 +127,9 @@ class Bot {
 
     const prompt =
       '下面是一门在线课程中的测验题。请给出你认为最可能的正确答案。\n' +
-      '只输出 JSON，格式：{"依据":"简要依据","答案":{"0":["A"]}}\n' +
-      '键是题目编号，值是选项字母数组（多选给多个字母）；填空题给字符串。\n\n' +
+      '必须为每一道题都给出答案，不能省略任何一题；简答题的答案必须是字符串。\n' +
+      '只输出 JSON，格式：{"依据":"简要依据","答案":{"0":["A"],"8":"简答题答案文本"}}\n' +
+      '键是题目编号，值是选项字母数组（多选给多个字母）；填空题/简答题给字符串。\n\n' +
       lines.join('\n');
 
     let answers = {};
@@ -139,6 +140,46 @@ class Bot {
       if (typeof answers !== 'object' || Array.isArray(answers)) answers = {};
     } catch (e) {
       log('调用本地 qwen 失败：' + e.message);
+    }
+
+    // 模型有时会漏答（尤其简答题），对缺失的题单独补问
+    const missing = [];
+    for (let i = 0; i < pending.length; i++) {
+      const a = answers[String(i)] !== undefined ? answers[String(i)] : answers[i];
+      const empty = a === undefined || a === null ||
+        (typeof a === 'string' && !a.trim()) ||
+        (Array.isArray(a) && a.length === 0);
+      if (empty) missing.push(i);
+    }
+    if (missing.length) {
+      log('模型漏答 ' + missing.length + ' 题，单独补问……');
+      for (const i of missing) {
+        const g = pending[i];
+        try {
+          if (g.type === 'text') {
+            const raw = await this.model.ask(
+              '你是一名严谨的考试答题助手。直接输出答案正文，不要 JSON，不要解释。',
+              '题目：' + g.question + '\n请给出 100~200 字的参考答案。',
+              90000
+            );
+            const txt = String(raw || '').trim();
+            if (txt) answers[String(i)] = txt;
+          } else {
+            const L = 'ABCDEFGHIJ';
+            const opts = g.options.map((o, j) => L[j] + '. ' + o.text).join('\n');
+            const raw = await this.model.ask(
+              '你是一名考试答题助手。只输出选项字母，不要解释。',
+              '题目：' + g.question + '\n' + opts + '\n' +
+              (g.type === 'multi' ? '多选，输出多个字母，如 AB' : '单选，输出一个字母'),
+              60000
+            );
+            const hits = String(raw || '').toUpperCase().match(/[A-J]/g) || [];
+            if (hits.length) answers[String(i)] = g.type === 'multi' ? hits : [hits[0]];
+          }
+        } catch (e) {
+          log('补问失败：' + e.message);
+        }
+      }
     }
 
     // 模型生成期间页面可能刷新，重新扫描一次拿到最新元素
