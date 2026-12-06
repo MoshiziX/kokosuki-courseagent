@@ -23,6 +23,7 @@ class Bot {
     this.lastAdvanceKey = '';
     this.lastAdvanceTs = 0;
     this.lastQwenPopupTs = 0;
+    this.hintedIdle = false;
     this.stopped = false;
     this.startedAt = Date.now();
   }
@@ -555,6 +556,10 @@ class Bot {
               lastIdleLog = Date.now();
               const url = scans.length ? scans[0].ex.url : '';
               log('未发现视频，等待中…… 当前页面：' + url.slice(0, 120));
+              if (!this.hintedIdle) {
+                this.hintedIdle = true;
+                log('提示：如果一直没反应，请确认浏览器当前标签是课程学习页（地址含 studentstudy），而不是首页/门户。');
+              }
             }
           }
         }

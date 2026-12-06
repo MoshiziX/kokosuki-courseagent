@@ -61,18 +61,35 @@ async function getPages(cdp) {
   return targetInfos.filter((t) => t.type === 'page' && !/^devtools:/.test(t.url || ''));
 }
 
+// 页面优先级：学习页 > 普通页 > 门户/首页
+function pageScore(url) {
+  const u = String(url || '');
+  let s = 0;
+  if (/studentstudy/i.test(u)) s += 100;
+  if (/mycourse|course|study|learn|mooc|lesson/i.test(u)) s += 40;
+  if (/\/mh-|portal|home|index\b|base\b/i.test(u)) s -= 30;
+  return s;
+}
+
+function bestPage(web, fallback) {
+  if (!web.length) return fallback;
+  const sorted = web.slice().sort((a, b) => pageScore(b.url) - pageScore(a.url));
+  return sorted[0];
+}
+
 async function pickPage(cdp, interactive) {
   let pages = await getPages(cdp);
   if (pages.length === 0) throw new Error('没有找到页面');
   if (pickPage.match) {
     const hit = pages.find((p) => (p.url || '').includes(pickPage.match));
     if (hit) return hit;
+    log('未找到包含「' + pickPage.match + '」的页面，将自动选择学习页');
   }
   if (pages.length === 1) return pages[0];
   const web = pages.filter((p) => /^https?:/.test(p.url || ''));
   if (web.length === 1) return web[0];
-  if (pickPage.noPrompt) return web[0] || pages[0];
-  if (!interactive) return (web[0] || pages[0]);
+  if (pickPage.noPrompt) return bestPage(web, pages[0]);
+  if (!interactive) return bestPage(web, pages[0]);
 
   console.log('\n检测到多个标签页，请选择要监测的页面：');
   const list = pages;
