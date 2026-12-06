@@ -580,6 +580,7 @@ async function pickPage(cdp, interactive) {
   if (pages.length === 1) return pages[0];
   const web = pages.filter((p) => /^https?:/.test(p.url || ''));
   if (web.length === 1) return web[0];
+  if (pickPage.noPrompt) return web[0] || pages[0];
   if (!interactive) return (web[0] || pages[0]);
 
   console.log('\n检测到多个标签页，请选择要监测的页面：');
@@ -1220,6 +1221,7 @@ function enableDialogAutoAccept(cdp, sid) {
 async function cmdRun(args) {
   const port = args.port || DEFAULT_PORT;
   pickPage.match = args.match || null;
+  pickPage.noPrompt = !!args.noPrompt;
   const cdp = await connect(args.cdp, port);
 
   if (args.url) {
@@ -1263,6 +1265,7 @@ async function cmdRun(args) {
 async function cmdScan(args) {
   const port = args.port || DEFAULT_PORT;
   pickPage.match = args.match || null;
+  pickPage.noPrompt = !!args.noPrompt;
   const cdp = await connect(args.cdp, port);
   if (!args.cdp) {
     console.log('\n浏览器已打开，请进入课程页面，然后按回车扫描……');
@@ -1336,6 +1339,7 @@ function parseArgs(argv) {
     else if (a === '--port') args.port = parseInt(argv[++i], 10);
     else if (a === '--url') args.url = argv[++i];
     else if (a === '--match') args.match = argv[++i];
+    else if (a === '--no-prompt') args.noPrompt = true;
     else args._.push(a);
   }
   return args;

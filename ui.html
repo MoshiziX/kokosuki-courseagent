@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>KoKoSuKi CourseAgent 控制台</title>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #171e26; --line: #263241; --text: #e6edf3;
+    --muted: #8b9bb0; --accent: #4c9aff; --ok: #3fb950; --warn: #d29922; --err: #f85149;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 22px; border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  header h1 { font-size: 17px; margin: 0; letter-spacing: .5px; }
+  header h1 span { color: var(--accent); }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  main {
+    display: grid; grid-template-columns: 380px 1fr; gap: 16px;
+    padding: 16px 22px; height: calc(100vh - 62px);
+  }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px; overflow: auto;
+  }
+  .panel h2 { font-size: 14px; margin: 0 0 12px; color: var(--muted); font-weight: 600; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 5px; }
+  input[type=text], input[type=password], select {
+    width: 100%; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--line);
+    background: #0d1217; color: var(--text); font-size: 13px; outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  button {
+    padding: 8px 14px; border-radius: 7px; border: 1px solid var(--line);
+    background: #1e2833; color: var(--text); font-size: 13px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { background: #3a1d1d; border-color: #6b2b2b; color: #ffb4b4; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+  .logwrap { display: flex; flex-direction: column; height: 100%; }
+  .logbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  #log {
+    flex: 1; margin: 0; padding: 12px; border-radius: 8px; background: #0a0e12;
+    border: 1px solid var(--line); color: #c9d6e3; font-size: 12.5px; line-height: 1.55;
+    overflow: auto; white-space: pre-wrap; word-break: break-all;
+    font-family: Consolas, "Courier New", monospace;
+  }
+  #msg { margin-top: 10px; font-size: 12.5px; min-height: 18px; }
+  .ok { color: var(--ok); } .err { color: var(--err); } .warn { color: var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <h1>KoKoSuKi <span>CourseAgent</span> 控制台</h1>
+  <div class="status"><span id="dot" class="dot"></span><span id="statusText">未运行</span></div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>模型设置</h2>
+    <label>提供方</label>
+    <select id="provider">
+      <option value="ollama">本地 Ollama</option>
+      <option value="openai">OpenAI 兼容接口</option>
+    </select>
+
+    <div id="ollamaBox">
+      <label>Ollama 地址</label>
+      <input type="text" id="ollamaUrl" placeholder="http://127.0.0.1:11434">
+    </div>
+
+    <div id="openaiBox" style="display:none">
+      <label>Base URL</label>
+      <input type="text" id="baseUrl" placeholder="https://api.deepseek.com/v1">
+      <label>API Key</label>
+      <input type="password" id="apiKey" placeholder="sk-...">
+    </div>
+
+    <label>模型名称</label>
+    <input type="text" id="model" list="modelPresets" placeholder="qwen3.5:9b">
+    <datalist id="modelPresets">
+      <option value="qwen3.5:9b"></option>
+      <option value="qwen3.5:9b-32k"></option>
+      <option value="deepseek-chat"></option>
+      <option value="gpt-4o-mini"></option>
+      <option value="qwen-plus"></option>
+    </datalist>
+
+    <div class="row">
+      <div>
+        <label>调试端口</label>
+        <input type="text" id="port" placeholder="9222">
+      </div>
+      <div>
+        <label>目标页面关键词（可选）</label>
+        <input type="text" id="match" placeholder="studentstudy">
+      </div>
+    </div>
+
+    <div class="check">
+      <input type="checkbox" id="think">
+      <span>开启模型思考（更准但更慢）</span>
+    </div>
+
+    <div class="actions">
+      <button id="btnTest">测试连接</button>
+      <button id="btnSave" class="primary">保存配置</button>
+    </div>
+
+    <h2 style="margin-top:24px">运行控制</h2>
+    <div class="actions" style="margin-top:0">
+      <button id="btnBrowser">打开浏览器</button>
+      <button id="btnStart" class="primary">开始监测</button>
+      <button id="btnStop" class="danger">停止</button>
+      <button id="btnScan">扫描页面</button>
+    </div>
+
+    <div class="hint">
+      1. 点「打开浏览器」，在专用窗口里登录网课平台并打开课程页<br>
+      2. 点「开始监测」，脚本会自动跟踪视频、答题并暂存<br>
+      3. 答案只写草稿，<b>永不自动提交</b>
+    </div>
+  </section>
+
+  <section class="panel logwrap">
+    <div class="logbar">
+      <h2 style="margin:0">实时日志</h2>
+      <div>
+        <button id="btnClear">清空</button>
+      </div>
+    </div>
+    <pre id="log"></pre>
+    <div id="msg"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let running = false;
+
+function fields() {
+  return {
+    provider: $('provider').value,
+    ollamaUrl: $('ollamaUrl').value.trim(),
+    baseUrl: $('baseUrl').value.trim(),
+    apiKey: $('apiKey').value.trim(),
+    model: $('model').value.trim(),
+    think: $('think').checked,
+    port: parseInt($('port').value || '9222', 10),
+  };
+}
+function setMsg(text, cls) {
+  const el = $('msg');
+  el.textContent = text || '';
+  el.className = cls || '';
+}
+function appendLog(line) {
+  const el = $('log');
+  el.textContent += line + '\n';
+  el.scrollTop = el.scrollHeight;
+}
+function syncProvider() {
+  const p = $('provider').value;
+  $('ollamaBox').style.display = p === 'ollama' ? '' : 'none';
+  $('openaiBox').style.display = p === 'openai' ? '' : 'none';
+}
+$('provider').addEventListener('change', syncProvider);
+
+async function loadConfig() {
+  try {
+    const cfg = await (await fetch('/api/config')).json();
+    if (cfg.provider) $('provider').value = cfg.provider;
+    if (cfg.ollamaUrl) $('ollamaUrl').value = cfg.ollamaUrl;
+    if (cfg.baseUrl) $('baseUrl').value = cfg.baseUrl;
+    if (cfg.apiKey) $('apiKey').value = cfg.apiKey;
+    if (cfg.model) $('model').value = cfg.model;
+    if (cfg.port) $('port').value = cfg.port;
+    $('think').checked = !!cfg.think;
+    syncProvider();
+  } catch (e) {}
+}
+
+$('btnSave').onclick = async () => {
+  setMsg('保存中…');
+  const r = await (await fetch('/api/config', { method: 'POST', body: JSON.stringify(fields()) })).json();
+  setMsg(r.ok ? '配置已保存' : '保存失败', r.ok ? 'ok' : 'err');
+};
+
+$('btnTest').onclick = async () => {
+  setMsg('测试中，请稍候…');
+  try {
+    const r = await (await fetch('/api/test', { method: 'POST', body: JSON.stringify(fields()) })).json();
+    if (r.ok) setMsg('连接成功：' + (r.reply || '(空)') + '，耗时 ' + r.ms + 'ms', 'ok');
+    else setMsg('连接失败：' + r.error, 'err');
+  } catch (e) { setMsg('请求失败：' + e.message, 'err'); }
+};
+
+$('btnBrowser').onclick = async () => {
+  const r = await (await fetch('/api/openbrowser', { method: 'POST' })).json();
+  setMsg(r.ok ? '浏览器已打开，请登录并进入课程页' : '打开失败：' + r.error, r.ok ? 'ok' : 'err');
+};
+
+$('btnStart').onclick = async () => {
+  const r = await (await fetch('/api/start', {
+    method: 'POST',
+    body: JSON.stringify({ match: $('match').value.trim() }),
+  })).json();
+  setMsg(r.ok ? '已开始监测' : '启动失败：' + (r.error || '已在运行'), r.ok ? 'ok' : 'err');
+  refreshStatus();
+};
+
+$('btnStop').onclick = async () => {
+  await fetch('/api/stop', { method: 'POST' });
+  setMsg('已发送停止命令', 'warn');
+  refreshStatus();
+};
+
+$('btnScan').onclick = async () => {
+  const r = await (await fetch('/api/scan', {
+    method: 'POST',
+    body: JSON.stringify({ match: $('match').value.trim() }),
+  })).json();
+  setMsg(r.ok ? '开始扫描，结果会写入 logs/scan_*.json' : '扫描失败：' + (r.error || '已在运行'), r.ok ? 'ok' : 'err');
+  refreshStatus();
+};
+
+$('btnClear').onclick = () => { $('log').textContent = ''; };
+
+async function refreshStatus() {
+  try {
+    const s = await (await fetch('/api/status')).json();
+    running = s.running;
+    $('dot').className = 'dot' + (running ? ' on' : '');
+    $('statusText').textContent = running ? (s.tag + '中') : '未运行';
+    $('btnStart').disabled = running;
+    $('btnScan').disabled = running;
+    $('btnBrowser').disabled = running;
+  } catch (e) {}
+}
+
+(async () => {
+  await loadConfig();
+  try {
+    const r = await (await fetch('/api/logs')).json();
+    (r.logs || []).forEach(appendLog);
+  } catch (e) {}
+  const es = new EventSource('/api/events');
+  es.onmessage = (ev) => {
+    try { appendLog(JSON.parse(ev.data)); } catch (e) {}
+  };
+  refreshStatus();
+  setInterval(refreshStatus, 3000);
+})();
+</script>
+</body>
+</html>
