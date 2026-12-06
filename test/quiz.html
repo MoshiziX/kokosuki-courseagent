@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>随堂测验 · 示例课程</title>
+<style>
+  body { font-family: "Microsoft YaHei", sans-serif; margin: 40px; }
+  .question { margin-bottom: 24px; }
+  label { display: block; margin: 6px 0; cursor: pointer; }
+  button { padding: 8px 20px; margin-right: 12px; }
+</style>
+</head>
+<body>
+  <h1>随堂测验</h1>
+
+  <div class="question">
+    <p>1. 中国的首都是哪里？</p>
+    <label><input type="radio" name="q1" value="A"> A. 上海</label>
+    <label><input type="radio" name="q1" value="B"> B. 北京</label>
+    <label><input type="radio" name="q1" value="C"> C. 广州</label>
+    <label><input type="radio" name="q1" value="D"> D. 深圳</label>
+  </div>
+
+  <div class="question">
+    <p>2. 下列哪些是编程语言？（多选）</p>
+    <label><input type="checkbox" name="q2" value="A"> A. Python</label>
+    <label><input type="checkbox" name="q2" value="B"> B. HTML</label>
+    <label><input type="checkbox" name="q2" value="C"> C. Java</label>
+    <label><input type="checkbox" name="q2" value="D"> D. 汉语</label>
+  </div>
+
+  <button id="save" onclick="onSave()">暂时保存</button>
+  <button id="submit" onclick="onSubmit()">提交</button>
+  <div id="log" style="margin-top:16px;color:#1677ff"></div>
+
+  <script>
+    function collect() {
+      const out = {};
+      document.querySelectorAll('input[type=radio]').forEach((i) => {
+        if (i.checked) out[i.name] = i.value;
+      });
+      document.querySelectorAll('input[type=checkbox]').forEach((i) => {
+        if (i.checked) (out[i.name] = out[i.name] || []).push(i.value);
+      });
+      return out;
+    }
+    function onSave() {
+      const data = collect();
+      localStorage.setItem('saved', JSON.stringify(data));
+      localStorage.setItem('savedAt', new Date().toISOString());
+      document.getElementById('log').textContent = '已保存：' + JSON.stringify(data);
+      document.title = 'SAVED';
+    }
+    function onSubmit() {
+      localStorage.setItem('submitted', 'yes');
+      document.title = 'SUBMITTED';
+    }
+  </script>
+</body>
+</html>

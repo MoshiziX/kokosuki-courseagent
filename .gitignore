@@ -1,0 +1,15 @@
+# 本地登录态 / 运行产物，绝对不能提交
+browser_profile/
+browser_profile_cdp/
+logs/
+*.log
+
+# 本地私有配置
+config.json
+config.local.bat
+.env
+
+# 依赖与系统文件
+node_modules/
+Thumbs.db
+.DS_Store

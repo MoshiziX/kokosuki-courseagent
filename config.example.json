@@ -1,0 +1,9 @@
+{
+  "provider": "ollama",
+  "ollamaUrl": "http://127.0.0.1:11434",
+  "baseUrl": "https://api.openai.com/v1",
+  "apiKey": "",
+  "model": "qwen3.5:9b",
+  "think": false,
+  "port": 9222
+}

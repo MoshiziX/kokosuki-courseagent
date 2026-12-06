@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>第 1 节 · 示例课程</title>
+<style>
+  body { font-family: "Microsoft YaHei", sans-serif; margin: 40px; }
+  video { width: 320px; height: 240px; background:#000; }
+  .next { display:inline-block; margin-top:16px; padding:8px 20px; background:#1677ff; color:#fff; text-decoration:none; border-radius:4px; }
+</style>
+</head>
+<body>
+  <h1>第 1 节：示例视频</h1>
+  <video id="v" controls autoplay muted playsinline></video>
+  <p id="status">视频录制中…</p>
+  <a class="next" id="next" href="quiz.html">下一节</a>
+  <script>
+    const c = document.createElement('canvas');
+    c.width = 320; c.height = 240;
+    const ctx = c.getContext('2d');
+    const stream = c.captureStream(10);
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    const chunks = [];
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    rec.onstop = () => {
+      const blob = new Blob(chunks, { type: 'video/webm' });
+      const v = document.getElementById('v');
+      v.src = URL.createObjectURL(blob);
+      v.play().catch(() => {});
+      document.getElementById('status').textContent = '视频播放中…';
+    };
+    rec.start();
+    let t = 0;
+    const timer = setInterval(() => {
+      ctx.fillStyle = 'hsl(' + (t * 20) + ',70%,50%)';
+      ctx.fillRect(0, 0, 320, 240);
+      t++;
+    }, 100);
+    setTimeout(() => { clearInterval(timer); rec.stop(); }, 2000);
+    const v0 = document.getElementById('v');
+    v0.addEventListener('ended', () => {
+      document.getElementById('status').textContent = '视频已结束';
+    });
+  </script>
+</body>
+</html>
