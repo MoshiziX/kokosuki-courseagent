@@ -7,6 +7,12 @@ const {
 const { JS_CLICK, JS_PLAY, buildExtractJs } = require('./extract');
 const { getFrames } = require('./browser');
 
+function questionKey(g) {
+  return require('crypto').createHash('sha1')
+    .update(g.question + '||' + g.options.map((o) => o.text).join('|'))
+    .digest('hex');
+}
+
 // ============================ 机器人 ============================
 class Bot {
   constructor(cdp, sid, extraSessions, adapter, model) {
@@ -96,9 +102,7 @@ class Bot {
     const pendingKeys = new Set();
     for (const s of scans) {
       for (const g of s.ex.groups) {
-        const key = require('crypto').createHash('sha1')
-          .update(g.question + '||' + g.options.map((o) => o.text).join('|'))
-          .digest('hex');
+        const key = questionKey(g);
         if (this.doneQuestions.has(key) || pendingKeys.has(key)) continue;
         pendingKeys.add(key);
         pending.push(Object.assign({ _key: key, _sid: s.sid, _frameId: s.frameId }, g));
@@ -137,22 +141,35 @@ class Bot {
       log('调用本地 qwen 失败：' + e.message);
     }
 
+    // 模型生成期间页面可能刷新，重新扫描一次拿到最新元素
+    const freshMap = new Map();
+    try {
+      const fresh = await this.scan();
+      for (const s of fresh) {
+        for (const g of s.ex.groups) freshMap.set(questionKey(g), { sid: s.sid, frameId: s.frameId, g });
+      }
+    } catch (e) {}
+
     const letters = 'ABCDEFGHIJ';
     let filled = 0;
     for (let i = 0; i < pending.length; i++) {
-      const g = pending[i];
+      const p = pending[i];
+      const fresh = freshMap.get(p._key);
+      const g = fresh ? fresh.g : p;
+      const sid = fresh ? fresh.sid : p._sid;
+      const frameId = fresh ? fresh.frameId : p._frameId;
       let ans = answers[String(i)] !== undefined ? answers[String(i)] : answers[i];
       const filledBefore = filled;
       if (g.type === 'text') {
         if (Array.isArray(ans)) ans = ans.join('');
         if (typeof ans === 'string' && ans.trim() && g.options[0].editable) {
           const val = JSON.stringify(ans.trim().slice(0, 300));
-          const r = await this.evaluate(g._sid, g._frameId,
+          const r = await this.evaluate(sid, frameId,
             `(function(){var el=(window.__brushEls&&window.__brushEls[${JSON.stringify(g.options[0].id)}])||document.querySelector('[data-brush-id="${g.options[0].id}"]');if(!el)return 'NO';try{el.focus()}catch(e){};el.innerText=${val};el.dispatchEvent(new InputEvent('input',{bubbles:true}));return 'OK';})()`);
           if (r === 'OK') filled++;
         } else if (typeof ans === 'string' && ans.trim()) {
           const val = JSON.stringify(ans.trim().slice(0, 300));
-          const r = await this.evaluate(g._sid, g._frameId,
+          const r = await this.evaluate(sid, frameId,
             `(function(){var id=${JSON.stringify(g.options[0].id)};` +
             `var el=(window.__brushEls&&window.__brushEls[id])||document.querySelector('[data-brush-id="'+id+'"]');` +
             `if(!el||!el.isConnected){el=document.querySelector('textarea[name^=answer]')||document.querySelector('[contenteditable="true"]');}` +
@@ -171,17 +188,17 @@ class Bot {
           if (idx >= 0 && idx < g.options.length) chosen.push(g.options[idx]);
         }
         for (const o of chosen) {
-          if (await this.click(g._sid, g._frameId, o.id)) filled++;
+          if (await this.click(sid, frameId, o.id)) filled++;
           await sleep(150);
         }
       }
       if (filled > filledBefore) {
-        this.doneQuestions.add(g._key);
+        this.doneQuestions.add(p._key);
       } else {
-        const n = (this.qAttempts.get(g._key) || 0) + 1;
-        this.qAttempts.set(g._key, n);
+        const n = (this.qAttempts.get(p._key) || 0) + 1;
+        this.qAttempts.set(p._key, n);
         if (n >= 3) {
-          this.doneQuestions.add(g._key);
+          this.doneQuestions.add(p._key);
           log('题目多次未作答，跳过：' + g.question.slice(0, 40));
         }
       }
@@ -455,6 +472,9 @@ class Bot {
   // ---------- 主循环 ----------
   async run() {
     log('🚀 开始监测课程页面……（Ctrl+C 停止）');
+    if (this.model && this.model.conf && this.model.conf.think) {
+      log('提示：模型思考模式已开启，单次作答可能 1~3 分钟；如非必要建议关闭');
+    }
     let lastIdleLog = 0;
     while (!this.stopped) {
       try {
