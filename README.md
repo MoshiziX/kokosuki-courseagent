@@ -63,6 +63,25 @@
 > 登录状态保存在 `browser_profile\`，下次不用重新登录。
 > 这个目录已被 `.gitignore` 排除，不会被提交。
 
+## 命令行用法
+
+```bat
+:: 连接已经开着调试端口的浏览器
+node brush_bot.js run --cdp http://127.0.0.1:9222
+
+:: 直接用 URL 启动并监测（登录态保存在 browser_profile 里）
+node brush_bot.js run --url https://课程地址
+
+:: 强制指定平台适配器（URL 识别不出来时）
+node brush_bot.js run --cdp http://127.0.0.1:9222 --adapter chaoxing
+
+:: 只扫描页面结构（适配新平台时用）
+node brush_bot.js scan --cdp http://127.0.0.1:9222 --match studentstudy
+
+:: 测试模型
+node brush_bot.js ask "1+1=?"
+```
+
 ## 模型配置
 
 复制 `config.example.json` 为 `config.json`，按需修改：
@@ -85,6 +104,30 @@
 - 不创建 `config.json` 时使用默认值（本地 `qwen3.5:9b`）
 
 也可以直接用环境变量覆盖：`PROVIDER`、`OLLAMA_URL`、`OLLAMA_MODEL`、`QWEN_THINK=1`。
+
+## 项目结构
+
+```
+core/
+  cdp.js        # Chrome DevTools Protocol 客户端（零依赖）
+  browser.js    # 启动/连接浏览器、页面选择、iframe 附加
+  extract.js    # 通用页面提取脚本 + 适配器片段注入
+  agent.js      # 主循环：视频监测 / 答题 / 暂存 / 翻页
+  safety.js     # 危险按钮与翻页优先级规则
+  util.js       # 日志、sleep、JSON 提取
+adapters/
+  chaoxing.js   # 超星/泛雅
+  generic.js    # 通用兜底
+providers/
+  index.js      # Ollama / OpenAI 兼容接口
+brush_bot.js    # CLI 入口
+server.js       # 本地控制台服务
+ui.html         # 控制台界面
+```
+
+新增平台：在 `adapters/` 加一个文件，导出
+`{ id, name, match(url), popupNextSelector, extractExtra }`，
+再在 `adapters/index.js` 里注册即可，核心代码不用动。
 
 ## 平台支持
 
@@ -125,7 +168,7 @@ bat 文件是纯 ASCII + UTF-8 控制台输出，中文由 Node 打印，正常�
 
 ## 开发计划
 
-- [ ] 拆分 `core/` + `adapters/` + `providers/` 架构
+- [x] 拆分 `core/` + `adapters/` + `providers/` 架构
 - [ ] 多平台适配器（智慧树、中国大学 MOOC 等）
 - [x] 本地网页控制台（`启动控制台.bat`：选模型、看实时日志、一键开始）
 - [ ] Electron 桌面打包

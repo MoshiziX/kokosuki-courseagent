@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>超星结构测验（本地 mock）</title>
+<style>
+  body { font-family: "Microsoft YaHei", sans-serif; margin: 40px; }
+  .TiMu { margin-bottom: 26px; }
+  .optionList { list-style: none; padding-left: 0; }
+  .optionList li { margin: 6px 0; }
+  a.after { display: inline-block; padding: 4px 12px; border: 1px solid #ccc; border-radius: 4px; text-decoration: none; color: #333; }
+  a.after.selected { background: #1677ff; color: #fff; border-color: #1677ff; }
+  button { padding: 8px 18px; margin-right: 10px; }
+</style>
+</head>
+<body>
+  <h2>章节测验（模拟超星 DOM 结构）</h2>
+
+  <div class="TiMu newTiMu">
+    <div class="Zy_TItle"><span class="newZy_TItle">【单选题】</span>中国的首都是哪里？（5.0分）</div>
+    <ul class="optionList">
+      <li><a class="fl after" href="javascript:void(0);">上海</a></li>
+      <li><a class="fl after" href="javascript:void(0);">北京</a></li>
+      <li><a class="fl after" href="javascript:void(0);">广州</a></li>
+      <li><a class="fl after" href="javascript:void(0);">深圳</a></li>
+    </ul>
+  </div>
+
+  <div class="TiMu newTiMu">
+    <div class="Zy_TItle"><span class="newZy_TItle">【判断题】</span>地球是圆的。（5.0分）</div>
+    <ul class="optionList">
+      <li><a class="fl after" href="javascript:void(0);">对</a></li>
+      <li><a class="fl after" href="javascript:void(0);">错</a></li>
+    </ul>
+  </div>
+
+  <button id="save">暂时保存</button>
+  <button id="submit">提交</button>
+  <div id="log" style="margin-top:16px;color:#1677ff"></div>
+
+  <script>
+    document.querySelectorAll('a.after').forEach(function (a) {
+      a.addEventListener('click', function () { a.classList.toggle('selected'); });
+    });
+    function selectedCount() {
+      return document.querySelectorAll('a.after.selected').length;
+    }
+    document.getElementById('save').addEventListener('click', function () {
+      localStorage.setItem('saved', String(selectedCount()));
+      document.getElementById('log').textContent = '已保存，选中 ' + selectedCount() + ' 项';
+    });
+    document.getElementById('submit').addEventListener('click', function () {
+      localStorage.setItem('submitted', 'yes');
+    });
+  </script>
+</body>
+</html>
