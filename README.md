@@ -1,5 +1,9 @@
 # KoKoSuKi CourseAgent
 
+<p align="center">
+  <img src="assets/logo.png" width="140" alt="KoKoSuKi CourseAgent">
+</p>
+
 > 本地网课自动化助手：跟着视频进度自动翻页，遇到测验用**你自己的模型**作答，
 > 只点「暂时保存」，**永远不会自动提交**。
 

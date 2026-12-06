@@ -224,6 +224,20 @@ const server = http.createServer(async (req, res) => {
       req.on('close', () => clients.delete(res));
       return;
     }
+    if (req.method === 'GET' && url.pathname.startsWith('/assets/')) {
+      const file = path.normalize(path.join(APP_DIR, url.pathname));
+      if (!file.startsWith(path.join(APP_DIR, 'assets'))) return json(res, 404, { ok: false });
+      const ext = path.extname(file).toLowerCase();
+      const mime = { '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.webp': 'image/webp' }[ext] || 'application/octet-stream';
+      try {
+        const buf = fs.readFileSync(file);
+        res.writeHead(200, { 'Content-Type': mime });
+        res.end(buf);
+      } catch (e) {
+        json(res, 404, { ok: false });
+      }
+      return;
+    }
     json(res, 404, { ok: false, error: 'not found' });
   } catch (e) {
     json(res, 500, { ok: false, error: e.message });

@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<link rel="icon" type="image/png" href="/assets/logo.png">
 <title>KoKoSuKi CourseAgent 控制台</title>
 <style>
   :root {
@@ -17,7 +18,8 @@
     display: flex; align-items: center; justify-content: space-between;
     padding: 14px 22px; border-bottom: 1px solid var(--line); background: var(--panel);
   }
-  header h1 { font-size: 17px; margin: 0; letter-spacing: .5px; }
+  header h1 { font-size: 17px; margin: 0; letter-spacing: .5px; display: flex; align-items: center; gap: 9px; }
+  header h1 img { width: 26px; height: 26px; border-radius: 6px; }
   header h1 span { color: var(--accent); }
   .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
@@ -64,7 +66,7 @@
 </head>
 <body>
 <header>
-  <h1>KoKoSuKi <span>CourseAgent</span> 控制台</h1>
+  <h1><img src="/assets/logo.png" alt="logo">KoKoSuKi <span>CourseAgent</span> 控制台</h1>
   <div class="status"><span id="dot" class="dot"></span><span id="statusText">未运行</span></div>
 </header>
 
