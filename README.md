@@ -36,7 +36,7 @@
 - Windows 10/11
 - Node.js 18+（[下载](https://nodejs.org)）
 - Edge 或 Chrome 浏览器
-- 模型二选一：
+- 可调用模型：
   - 本地 [Ollama](https://ollama.com)，推荐 `qwen3.5:9b`
   - 任意 OpenAI 兼容 API（DeepSeek、通义、智谱、硅基流动、OpenAI 等）
 
