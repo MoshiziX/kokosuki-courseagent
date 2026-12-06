@@ -104,6 +104,7 @@ class Bot {
       for (const g of s.ex.groups) {
         const key = questionKey(g);
         if (this.doneQuestions.has(key) || pendingKeys.has(key)) continue;
+        if (g.answered) { this.doneQuestions.add(key); continue; }
         pendingKeys.add(key);
         pending.push(Object.assign({ _key: key, _sid: s.sid, _frameId: s.frameId }, g));
       }
@@ -199,6 +200,7 @@ class Bot {
       const g = fresh ? fresh.g : p;
       const sid = fresh ? fresh.sid : p._sid;
       const frameId = fresh ? fresh.frameId : p._frameId;
+      if (g.answered) { this.doneQuestions.add(p._key); continue; }
       let ans = answers[String(i)] !== undefined ? answers[String(i)] : answers[i];
       const filledBefore = filled;
       if (g.type === 'text') {
