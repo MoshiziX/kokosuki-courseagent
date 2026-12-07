@@ -32,6 +32,8 @@ class Bot {
     this.hintedIdle = false;
     this.answerEnabled = !(model && model.conf && model.conf.answer === false);
     this.loggedSkipQuiz = false;
+    this.lastRecoverTs = 0;
+    this.lastReloadTs = 0;
     this.stopped = false;
     this.startedAt = Date.now();
   }
@@ -658,6 +660,18 @@ class Bot {
               if (!this.hintedIdle) {
                 this.hintedIdle = true;
                 log('提示：如果一直没反应，请确认浏览器当前标签是课程学习页（地址含 studentstudy），而不是首页/门户。');
+              }
+              // 无人值守自动恢复：先尝试下一节，长时间无效再刷新页面
+              if (Date.now() - this.lastRecoverTs > 90000) {
+                this.lastRecoverTs = Date.now();
+                log('页面长时间无视频，尝试自动恢复……');
+                if (await this.advance()) { await sleep(1500); continue; }
+                if (Date.now() - this.lastReloadTs > 300000) {
+                  this.lastReloadTs = Date.now();
+                  log('自动恢复失败，刷新页面重试');
+                  try { await this.cdp.send('Page.reload', {}, this.sid); } catch (e) {}
+                  await sleep(6000);
+                }
               }
             }
           }
