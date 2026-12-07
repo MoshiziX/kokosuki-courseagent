@@ -63,7 +63,7 @@ async function connect(cdpUrl, launchPort) {
     const u = new URL(cdpUrl);
     wsUrl = await waitForCdp(u.port || String(port), 5000);
   } else {
-    launchBrowser(port, path.join(APP_DIR, 'browser_profile'));
+    launchBrowser(port, path.join(APP_DIR, process.env.PROFILE_DIR || 'browser_profile'));
     wsUrl = await waitForCdp(port);
   }
   const cdp = new CDP(wsUrl);

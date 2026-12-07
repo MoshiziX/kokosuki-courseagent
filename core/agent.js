@@ -9,7 +9,7 @@ const { getFrames } = require('./browser');
 
 function questionKey(g) {
   return require('crypto').createHash('sha1')
-    .update(g.question + '||' + g.options.map((o) => o.text).join('|'))
+    .update(String(g.question || '').replace(/\s+/g, ' ').trim())
     .digest('hex');
 }
 
@@ -208,10 +208,19 @@ class Bot {
     for (let i = 0; i < pending.length; i++) {
       const p = pending[i];
       const fresh = freshMap.get(p._key);
-      const g = fresh ? fresh.g : p;
-      const sid = fresh ? fresh.sid : p._sid;
-      const frameId = fresh ? fresh.frameId : p._frameId;
-      if (g.answered) { this.doneQuestions.add(p._key); continue; }
+      if (!fresh) {
+        // 页面元素已变化，找不到对应题目就跳过，避免点错位置
+        const n = (this.qAttempts.get(p._key) || 0) + 1;
+        this.qAttempts.set(p._key, n);
+        if (n >= 3) {
+          this.doneQuestions.add(p._key);
+          log('题目定位失败，跳过：' + p.question.slice(0, 40));
+        }
+        continue;
+      }
+      const g = fresh.g;
+      const sid = fresh.sid;
+      const frameId = fresh.frameId;
       let ans = answers[String(i)] !== undefined ? answers[String(i)] : answers[i];
       const filledBefore = filled;
       if (g.type === 'text') {
@@ -482,7 +491,11 @@ class Bot {
     const all = [];
     for (const s of scans) {
       for (const c of s.ex.clickables) {
-        if (c.text && !FORBID_RE.test(c.text) && !BAD_PICK_RE.test(c.text)) all.push({ sid: s.sid, frameId: s.frameId, c });
+        if (!c.text || FORBID_RE.test(c.text) || BAD_PICK_RE.test(c.text)) continue;
+        // 排除题目选项，避免把“对/错”当成翻页按钮
+        if (/after|option|choice|answer|radio|checkbox/i.test(c.cls || '')) continue;
+        if (c.tag === 'label') continue;
+        all.push({ sid: s.sid, frameId: s.frameId, c });
       }
     }
     if (all.length) {
@@ -511,7 +524,7 @@ class Bot {
   }
 
   async tryStart(scans) {
-    const startRe = /开始学习|继续学习|开始播放|继续观看|开始观看|播放|返回课程|返回目录|返回学习|下一节|下一课|下一题|继续|开始答题|开始测验|进入答题/;
+    const startRe = /开始学习|继续学习|开始播放|继续观看|开始观看|播放|下一节|下一课|下一题|继续|开始答题|开始测验|进入答题/;
     for (const s of scans) {
       for (const c of s.ex.clickables) {
         if (startRe.test(c.text) && !FORBID_RE.test(c.text)) {
@@ -609,6 +622,12 @@ class Bot {
         if (hq === true) {
           await sleep(1000);
           scans = await this.scan();
+          const playing = scans.some((s) => s.ex.videos.some((v) => !v.paused && !v.ended));
+          if (!playing) {
+            await sleep(800);
+            await this.advance();
+            await sleep(1500);
+          }
         } else if (hq === 'pending') {
           await sleep(2000);
           continue;
