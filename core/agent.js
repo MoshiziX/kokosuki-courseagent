@@ -32,8 +32,8 @@ class Bot {
     this.hintedIdle = false;
     this.answerEnabled = !(model && model.conf && model.conf.answer === false);
     this.loggedSkipQuiz = false;
-    this.lastRecoverTs = 0;
-    this.lastReloadTs = 0;
+    this.lastRecoverTs = Date.now();
+    this.lastReloadTs = Date.now();
     this.stopped = false;
     this.startedAt = Date.now();
   }
@@ -130,7 +130,8 @@ class Bot {
     pending.forEach((g, i) => {
       lines.push(`[${i}] 题目：${g.question}`);
       if (g.type === 'text') {
-        lines.push(`     填空（占位提示：${g.options[0].placeholder || ''}）`);
+        const isBlank = /空，共/.test(g.question);
+        lines.push(isBlank ? '     填空（只填本空的答案，不要包含其他空）' : `     填空（占位提示：${g.options[0].placeholder || ''}）`);
       } else {
         const letters = 'ABCDEFGHIJ';
         g.options.forEach((o, j) => lines.push(`     ${letters[j]}. ${o.text}`));
@@ -171,9 +172,10 @@ class Bot {
         const g = pending[i];
         try {
           if (g.type === 'text') {
+            const isBlank = /空，共/.test(g.question);
             const raw = await this.model.ask(
               '你是一名严谨的考试答题助手。直接输出答案正文，不要 JSON，不要解释。',
-              '题目：' + g.question + '\n请给出 100~200 字的参考答案。',
+              '题目：' + g.question + '\n' + (isBlank ? '只输出这一空的答案，不要包含其他空。' : '请给出 100~200 字的参考答案。'),
               90000
             );
             const txt = String(raw || '').trim();
@@ -227,20 +229,22 @@ class Bot {
       const filledBefore = filled;
       if (g.type === 'text') {
         if (Array.isArray(ans)) ans = ans.join('');
-        if (typeof ans === 'string' && ans.trim() && g.options[0].editable) {
-          const val = JSON.stringify(ans.trim().slice(0, 300));
-          const r = await this.evaluate(sid, frameId,
-            `(function(){var el=(window.__brushEls&&window.__brushEls[${JSON.stringify(g.options[0].id)}])||document.querySelector('[data-brush-id="${g.options[0].id}"]');if(!el)return 'NO';try{el.focus()}catch(e){};el.innerText=${val};el.dispatchEvent(new InputEvent('input',{bubbles:true}));return 'OK';})()`);
-          if (r === 'OK') filled++;
-        } else if (typeof ans === 'string' && ans.trim()) {
+        if (typeof ans === 'string' && ans.trim()) {
           const val = JSON.stringify(ans.trim().slice(0, 300));
           const r = await this.evaluate(sid, frameId,
             `(function(){var id=${JSON.stringify(g.options[0].id)};` +
             `var el=(window.__brushEls&&window.__brushEls[id])||document.querySelector('[data-brush-id="'+id+'"]');` +
-            `if(!el||!el.isConnected){el=document.querySelector('textarea[name^=answer]')||document.querySelector('[contenteditable="true"]');}` +
             `if(!el)return 'NO';try{el.focus()}catch(e){};` +
             `if(el.isContentEditable){el.innerText=${val};}else{el.value=${val};}` +
-            `el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return 'OK';})()`);
+            `el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));` +
+            // 同步到同一题目的富文本编辑器（UEditor 按顺序对应每个空）
+            `try{var box=el.closest?el.closest('.TiMu'):null;if(box){` +
+            `var tas=Array.prototype.slice.call(box.querySelectorAll('textarea[name^=answer]'));` +
+            `var idx=tas.indexOf(el);var ifs=Array.prototype.slice.call(box.querySelectorAll('iframe'));` +
+            `var f=ifs[idx>=0?idx:0];var d=f&&f.contentDocument;` +
+            `if(d&&d.body){d.body.innerHTML='<p>'+(String(${val}).replace(/&/g,'&amp;').replace(/</g,'&lt;'))+'</p>';` +
+            `d.body.dispatchEvent(new Event('input',{bubbles:true}));}}}catch(e){}` +
+            `return 'OK';})()`);
           if (r === 'OK') filled++;
         }
       } else {

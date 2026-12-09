@@ -84,6 +84,8 @@ const COMMON = String.raw`
   collect(document, 'input[type=radio],input[type=checkbox],input[type=text],textarea', inputEls);
   var inputs = inputEls.filter(isVisible);
 
+  var groups = [];
+  if (!document.querySelector('.TiMu')) {
   var byName = {};
   inputs.forEach(function (inp) {
     if (inp.type === 'text' || inp.tagName === 'TEXTAREA') return;
@@ -91,7 +93,6 @@ const COMMON = String.raw`
     (byName[name] = byName[name] || []).push(inp);
   });
 
-  var groups = [];
   Object.keys(byName).forEach(function (name) {
     var list = byName[name];
     var box = list[0].parentElement;
@@ -145,6 +146,8 @@ const COMMON = String.raw`
       options: [{ id: assign(inp), text: '', placeholder: inp.placeholder || '' }]
     });
   });
+
+  }
 
   // 自定义选项（无 input 的 div 选项）—— 超星页面有专门处理，跳过避免误判
   if (!document.querySelector('.TiMu')) {
