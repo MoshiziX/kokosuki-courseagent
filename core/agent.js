@@ -34,6 +34,10 @@ class Bot {
     this.loggedSkipQuiz = false;
     this.lastRecoverTs = Date.now();
     this.lastReloadTs = Date.now();
+    this.lastQuizEntryTs = 0;
+    this.lastVideoTs = Date.now();
+    this.modelDownHinted = false;
+    this.modelErrorAt = 0;
     this.stopped = false;
     this.startedAt = Date.now();
   }
@@ -115,6 +119,8 @@ class Bot {
     }
     if (!pending.length) return false;
 
+    if (this.modelErrorAt && Date.now() - this.modelErrorAt < 30000) return 'pending';
+
     if (!this.answerEnabled) {
       if (!this.loggedSkipQuiz) {
         this.loggedSkipQuiz = true;
@@ -154,7 +160,7 @@ class Bot {
       answers = data['答案'] || data['answers'] || (typeof data === 'object' ? data : {}) || {};
       if (typeof answers !== 'object' || Array.isArray(answers)) answers = {};
     } catch (e) {
-      log('调用本地 qwen 失败：' + e.message);
+      this.noteModelError(e, '调用本地 qwen 失败');
     }
 
     // 模型有时会漏答（尤其简答题），对缺失的题单独补问
@@ -166,7 +172,7 @@ class Bot {
         (Array.isArray(a) && a.length === 0);
       if (empty) missing.push(i);
     }
-    if (missing.length) {
+    if (missing.length && !(this.modelErrorAt && Date.now() - this.modelErrorAt < 5000)) {
       log('模型漏答 ' + missing.length + ' 题，单独补问……');
       for (const i of missing) {
         const g = pending[i];
@@ -193,7 +199,7 @@ class Bot {
             if (hits.length) answers[String(i)] = g.type === 'multi' ? hits : [hits[0]];
           }
         } catch (e) {
-          log('补问失败：' + e.message);
+          this.noteModelError(e, '补问失败');
         }
       }
     }
@@ -529,6 +535,53 @@ class Bot {
     return false;
   }
 
+  noteModelError(e, prefix) {
+    this.modelErrorAt = Date.now();
+    log((prefix || '模型调用失败') + '：' + e.message);
+    if (/fetch failed|ECONNREFUSED|network|abort/i.test(String(e.message)) && !this.modelDownHinted) {
+      this.modelDownHinted = true;
+      log('提示：模型服务可能未启动，请确认 Ollama 正在运行（http://127.0.0.1:11434）');
+    }
+  }
+
+  // 通用：点击“练习题/测验/测试”等入口，进入题目后再答题
+  async tryQuizEntry(scans) {
+    if (Date.now() - this.lastQuizEntryTs < 45000) return false;
+    const re = /练习题|练习|习题|测验|测试|作业|单元测|开始答题|进入答题/;
+    const cands = [];
+    for (const s of scans) {
+      for (const c of s.ex.clickables) {
+        const t = c.text || '';
+        if (!t || t.length > 12) continue;
+        if (!re.test(t)) continue;
+        if (FORBID_RE.test(t) || BAD_PICK_RE.test(t)) continue;
+        if (/^[0-9]+\.[0-9]+/.test(t)) continue; // 目录里的章节项
+        if (/poscatalog/i.test(c.cls || '')) continue;
+        cands.push({ sid: s.sid, frameId: s.frameId, c });
+      }
+    }
+    if (!cands.length) return false;
+    const scoreOf = (c) => {
+      let sc = 0;
+      if (/c2|prev_list|spanText/i.test(c.cls || '')) sc += 10;
+      if (c.text === '练习题' || c.text === '测验') sc += 5;
+      return sc;
+    };
+    cands.sort((a, b) => scoreOf(b.c) - scoreOf(a.c));
+    const pick = cands[0];
+    this.lastQuizEntryTs = Date.now();
+    log('发现练习题入口，点击进入：' + pick.c.text);
+    if (!(await this.click(pick.sid, pick.frameId, pick.c.id))) return false;
+    await sleep(3500);
+    const s2 = await this.scan();
+    if (s2.some((s) => s.ex.groups.length > 0)) {
+      const hq = await this.handleQuiz(s2);
+      if (hq === true) log('练习题已处理');
+      return hq === 'pending' ? 'pending' : true;
+    }
+    return true;
+  }
+
   async tryStart(scans) {
     const startRe = /开始学习|继续学习|开始播放|继续观看|开始观看|播放|下一节|下一课|下一题|继续|开始答题|开始测验|进入答题/;
     for (const s of scans) {
@@ -552,6 +605,7 @@ class Bot {
     while (!this.stopped) {
       try {
         let scans = await this.scan();
+        if (scans.some((s) => s.ex.videos.length > 0)) this.lastVideoTs = Date.now();
 
         // 1) 视频播完
         let finished = [];
@@ -570,9 +624,9 @@ class Bot {
             continue;
           }
           log('🎬 视频已播完，处理题目并翻页……');
+          let quizDone = false;
           if (this.answerEnabled) {
             // 视频下方可能挂着 work 测验模块：先等它加载出来并答题
-            let quizDone = false;
             let pendingQuiz = false;
             let hasWork = false;
             let waited = 0;
@@ -604,6 +658,11 @@ class Bot {
             // 只刷课模式：不碰题目，直接翻页
             log('只刷课模式：跳过题目，继续下一节');
             await sleep(1500);
+          }
+          if (this.answerEnabled && !quizDone) {
+            const s3 = await this.scan();
+            const qr = await this.tryQuizEntry(s3);
+            if (qr === 'pending') { await sleep(2000); continue; }
           }
           const ok = await this.advance();
           this.lastAdvanceKey = key;
@@ -656,8 +715,15 @@ class Bot {
               const url = scans.length ? scans[0].ex.url : '';
               log('⚠️ 检测到疑似答题页面（有 ' + formCount + ' 个输入框但没识别出题目），已暂停操作避免跳过。页面：' + url.slice(0, 120));
             }
-          } else if (!(await this.tryStart(scans))) {
-            if (Date.now() - lastIdleLog > 30000) {
+          } else {
+            let acted = false;
+            if (Date.now() - this.lastVideoTs > 20000) {
+              const qr = await this.tryQuizEntry(scans);
+              if (qr === 'pending') { await sleep(3000); continue; }
+              if (qr) acted = true;
+            }
+            if (!acted) acted = await this.tryStart(scans);
+            if (!acted && Date.now() - lastIdleLog > 30000) {
               lastIdleLog = Date.now();
               const url = scans.length ? scans[0].ex.url : '';
               log('未发现视频，等待中…… 当前页面：' + url.slice(0, 120));
